@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lienzo ETL SGD</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: herramienta de equipo para mapear una migración
+   IDEA la mesa de diseño de un ETL: tablas sobre una cuadrícula, cableadas campo a campo
+   PICTURE el lienzo con las curvas de origen a destino, coloreadas por estado
+   COLOUR blanco, tinta #101418, verde probado, ámbar pendiente, azul propuesta; fondos de campo suaves
+   TYPE Manrope para la interfaz + JetBrains Mono para tablas y campos
+   LAYOUT barra arriba, lista de tablas a la izquierda, lienzo libre ocupando el resto; en móvil la lista se abre como panel */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1216);--ink:light-dark(#101418,#e8ecf0);--mute:light-dark(#5d6672,#98a2ae);--line:light-dark(#d9dee5,#2b313a);--card:light-dark(#ffffff,#171b21);--head:light-dark(#f2f5f8,#1e232b);--dot:light-dark(#d6dbe2,#262c34);--canvas:light-dark(#fafbfc,#12161b);--ok:light-dark(#178048,#4cc98a);--pen:light-dark(#b86a00,#f0a63a);--pro:light-dark(#2f5bd3,#7c9cff);--fk:light-dark(#4a5260,#8a94a2);--gHom:light-dark(#dff3e5,#173826);--gDud:light-dark(#fcefc4,#3b3214);--gSin:light-dark(#eceff2,#252b33);--gMap:light-dark(#dff3e5,#173826);--gDef:light-dark(#e1ecfb,#18284a);--gFal:light-dark(#fde6c6,#43301a);--sel:light-dark(#ffe58a,#5a4a12)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Manrope,system-ui,sans-serif;display:grid;grid-template-rows:auto 1fr;overflow:hidden}
+.top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line)}
+.top h1{font-size:22px;font-weight:800;letter-spacing:-.02em;margin:0;line-height:1.1}
+.top p{margin:2px 0 0;color:var(--mute);font-size:13px}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.b{border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 13px Manrope,sans-serif;padding:7px 11px;border-radius:7px;cursor:pointer;min-height:36px;white-space:nowrap}
+.b:hover{border-color:var(--ink)}
+.b[aria-pressed=true]{background:color-mix(in srgb,var(--pro) 14%,var(--card));border-color:var(--pro)}
+.zoom{min-width:52px;text-align:center;color:var(--mute);font-variant-numeric:tabular-nums}
+.wrap{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:0}
+.side{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+.side .in{padding:12px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line)}
+.side h2{font-size:17px;margin:0;font-weight:800}
+.side input[type=search],.side select{width:100%;font:16px Manrope,sans-serif;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink)}
+.seg{display:flex;gap:6px}
+.seg .b{flex:1}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer}
+.chk input{width:17px;height:17px;accent-color:var(--pro)}
+.count{font-size:13px;color:var(--mute)}
+.list{overflow-y:auto;flex:1;padding:4px 0}
+.li{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 12px;font:13px 'JetBrains Mono',monospace;cursor:pointer}
+.li:hover{background:var(--head)}
+.li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li small{color:var(--mute);font-family:Manrope,sans-serif}
+.li i{font-style:normal;font:600 10px Manrope,sans-serif;color:var(--mute);margin-right:6px}
+.sideb{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+.main{display:grid;grid-template-rows:auto 1fr auto;min-height:0;position:relative}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line);font-size:13px}
+.legend .chk{font-size:13px}
+.lg{display:inline-block;width:22px;border-top:2px solid var(--fk);vertical-align:middle;margin-right:4px}
+.pill{padding:2px 8px;border-radius:5px;font-size:12.5px}
+#vp{position:relative;overflow:hidden;background-color:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.3px);background-size:18px 18px;cursor:grab;touch-action:none}
+#vp.panning{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#wires{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.col{position:absolute;font:700 11px Manrope,sans-serif;color:var(--mute);white-space:nowrap}
+.glabel{position:absolute;font:800 13px Manrope,sans-serif;color:var(--ink);white-space:nowrap;opacity:.75}
+.t{position:absolute;width:260px;background:var(--card);outline:1px solid var(--line);border-radius:4px;box-shadow:0 1px 3px color-mix(in srgb,#000 8%,transparent)}
+.t.prop{outline:1.5px dashed var(--pro)}
+.t.dim{opacity:.35}
+.th{height:40px;padding:5px 8px;background:var(--head);border-bottom:1px solid var(--line);border-radius:4px 4px 0 0;cursor:pointer;overflow:hidden}
+.mover .th{cursor:move}
+.th b{display:block;font:600 12px 'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.th small{display:block;font-size:10.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r{height:18px;display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:5px;align-items:center;padding:0 6px;font:11px/18px 'JetBrains Mono',monospace;cursor:pointer;overflow:hidden}
+.r code{justify-self:start;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 3px;border-radius:3px}
+.r .ty{color:var(--mute);font-size:10px;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.tag{font:600 9px Manrope,sans-serif;color:var(--mute);border:1px solid var(--line);border-radius:3px;padding:0 3px;line-height:13px}
+.tag:empty{visibility:hidden}
+.r .tag{justify-self:start}
+.dft{font:600 9px Manrope,sans-serif;color:var(--pro);margin-right:4px}
+.r.hom code,.r.map code{background:var(--gHom)}.r.dud code{background:var(--gDud)}.r.sin code{background:var(--gSin)}.r.def code{background:var(--gDef)}.r.fal code{background:var(--gFal)}
+.r.nm code{text-decoration:line-through;color:var(--mute)}
+.r:hover{background:color-mix(in srgb,var(--pro) 10%,transparent)}
+.r.hot{background:color-mix(in srgb,var(--pro) 16%,transparent)}
+.r.sel{background:var(--sel)}
+.r.dim{opacity:.3}
+.tf{height:18px;display:flex;justify-content:space-between;padding:0 6px;font-size:10px;color:var(--mute);border-top:1px solid var(--line);line-height:17px}
+.tf button{border:0;background:none;color:var(--mute);font:10px Manrope,sans-serif;cursor:pointer;padding:0}
+.tf button:hover{color:var(--ink);text-decoration:underline}
+.status{border-top:1px solid var(--line);padding:7px 14px calc(7px + env(safe-area-inset-bottom,0px));font-size:13px;color:var(--mute);min-height:32px}
+#det{position:absolute;right:0;top:0;bottom:0;width:min(360px,100%);background:var(--card);border-left:1px solid var(--line);padding:16px;overflow-y:auto;z-index:4;box-shadow:-8px 0 24px color-mix(in srgb,#000 10%,transparent)}
+#det h3{font:600 15px 'JetBrains Mono',monospace;margin:0 0 2px;overflow-wrap:anywhere}
+#det .meta{color:var(--mute);font-size:13px;margin-bottom:12px}
+#det .lk{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px}
+#det .lk code{font:12px 'JetBrains Mono',monospace;overflow-wrap:anywhere}
+#det label{display:block;font-size:13px;font-weight:600;margin:8px 0 4px}
+#det select,#det textarea,#det input{width:100%;font:16px Manrope,sans-serif;padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+#det textarea{min-height:60px;resize:vertical}
+.x{float:right;border:0;background:none;color:var(--ink);font-size:22px;cursor:pointer;line-height:1;padding:2px 8px}
+.del{color:#c9252b}
+#modal{position:fixed;inset:0;background:color-mix(in srgb,#000 45%,transparent);display:grid;place-items:center;z-index:9;padding:16px}
+#modal .box{background:var(--card);border-radius:12px;padding:18px;width:min(720px,100%);max-height:90vh;display:flex;flex-direction:column;gap:10px}
+#modal textarea{flex:1;min-height:300px;font:12px 'JetBrains Mono',monospace;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg);color:var(--ink)}
+#tglSide{display:none}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}.side{position:fixed;left:0;top:0;bottom:0;width:min(300px,86vw);z-index:6;box-shadow:8px 0 24px color-mix(in srgb,#000 18%,transparent);padding-top:env(safe-area-inset-top,0px)}.side[data-open=false]{display:none}#tglSide{display:inline-block}.top h1{font-size:19px}#det{height:70%;top:auto;width:100%;border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0}}
+</style>
+</head>
+<body>
+<div class="top">
+  <div><h1>Lienzo ETL · SGD</h1><p>SIDCAR (SQL Server) a Tu Catastro V3 (PostgreSQL)</p></div>
+  <div class="tools">
+    <button class="b" id="tglSide">Tablas</button>
+    <button class="b" id="mMov" aria-pressed="true">Mover</button>
+    <button class="b" id="mRel" aria-pressed="false">Relacionar</button>
+    <button class="b" id="zOut" aria-label="Alejar">−</button><span class="zoom" id="zVal">100 %</span><button class="b" id="zIn" aria-label="Acercar">+</button>
+    <button class="b" id="vHome">Inicio</button>
+    <button class="b" id="vFit">Vista general</button>
+    <button class="b" id="bExp">Guardar JSON</button>
+    <label class="b" for="fImp">Abrir JSON</label><input type="file" id="fImp" accept=".json,application/json" hidden>
+  </div>
+</div>
+<div class="wrap">
+  <aside class="side" id="side" data-open="false">
+    <div class="in">
+      <h2>Tablas</h2>
+      <input type="search" id="q" placeholder="Buscar tabla o campo" aria-label="Buscar tabla o campo">
+      <div class="seg"><button class="b" data-s="all" aria-pressed="true">Todas</button><button class="b" data-s="v1" aria-pressed="false">SIDCAR</button><button class="b" data-s="v3" aria-pressed="false">V3</button></div>
+      <select id="sch" aria-label="Esquema"></select>
+      <label class="chk"><input type="checkbox" id="fV1">SIDCAR sin enlace ETL</label>
+      <label class="chk"><input type="checkbox" id="fV3">V3 sin origen ni default</label>
+      <div class="count" id="cnt"></div>
+    </div>
+    <div class="list" id="list"></div>
+    <div class="sideb"><button class="b" id="bEtl">Solo ETL</button><button class="b" id="bAll">Mostrar todas</button><button class="b" id="bInit">Vista inicial</button><button class="b" id="bAlign">Alinear pares</button></div>
+  </aside>
+  <section class="main">
+    <div class="legend">
+      <label class="chk"><input type="checkbox" id="lFk" checked><span class="lg"></span>FK real</label>
+      <label class="chk"><input type="checkbox" id="lEtl" checked>ETL:</label>
+      <span><span class="lg" style="border-top:2px dashed var(--ok)"></span>Probado</span>
+      <span><span class="lg" style="border-top:2px dashed var(--pen)"></span>Pendiente</span>
+      <span><span class="lg" style="border-top:2px dashed var(--pro)"></span>Propuesta</span>
+      <span>SIDCAR: <span class="pill" style="background:var(--gHom)">Homologado</span> <span class="pill" style="background:var(--gDud)">Dudoso</span> <span class="pill" style="background:var(--gSin)">Sin homologar</span></span>
+      <span>V3: <span class="pill" style="background:var(--gMap)">Mapeado</span> <span class="pill" style="background:var(--gDef)">Con default</span> <span class="pill" style="background:var(--gFal)">Falta origen/default</span></span>
+    </div>
+    <div id="vp"><div id="world"><svg id="wires"></svg><div id="tables"></div></div></div>
+    <div class="status" id="status">Arrastra el fondo para mover la vista y la cabecera de una tabla para moverla. Toca un campo para ver o editar su enlace.</div>
+    <aside id="det" hidden></aside>
+  </section>
+</div>
+<div id="modal" hidden></div>
+
+<script>
+{
+const T=[
+// [side, nombre, filas, campos [nombre,tipo,obligatorio], nota, propuesta]
+['v1','Buzon.Radicados','54.239',[['IDRadicado','int PK'],['NumeroRadicado','varchar(12)'],['FechaRadicado','datetime'],['IDTipoDocumento','tinyint'],['IDTramite','int'],['IDTema','int'],['IDEstado','tinyint'],['IDPersona','int'],['IDEntidad','int'],['IDMunicipio','varchar(10)'],['IDOficinaDestino','varchar(6)'],['IDOficinaRadica','varchar(6)'],['IDUsuarioRadica','int'],['IDMedioComunicacion','int'],['IDTRD','int'],['IDRadicadoReferencia','int'],['Asunto','varchar(MAX)'],['Folios','int'],['Anexos','varchar'],['NumDocRemitente','varchar(50)'],['FechaDocRemitente','datetime'],['DiasPlazo','int'],['UnidadPlazo','tinyint'],['FRespuestaCalculada','datetime'],['FRtaCalculadaInicial','date'],['FechaRespuesta','datetime'],['Prioridad','tinyint'],['ColorAlerta','varchar(3)'],['Observaciones','varchar'],['UsuarioCreacion','varchar(16)'],['FechaCreacion','datetime']],'Registro central. Solo 2026 aparece en la réplica desde 2020: confirmar histórico en producción.'],
+['v1','Buzon.InfoAdicionalRadicado','54.239',[['TipoSolicitudPQR','varchar'],['IDTipoAtencionPreferencial','int'],['TieneRiesgo','bit'],['IDOpcionFinalizarTramite','int'],['IDProcesoEspecial','int'],['IDVereda','varchar(10)']],'Solo 1.414 radicados (2,6 %) tienen TipoSolicitudPQR.'],
+['v3','sgd.Radicado','',[['numero_radicado','varchar(15) único',1],['fecha_radicado','timestamp',1],['sentido','char(1)',1],['tipo_radicado_id','FK',1],['tipo_tramite_id','FK'],['usuario_interno_id','FK'],['usuario_cliente_id','FK'],['entidad_remitente_id','FK'],['municipio_id','FK'],['dependencia_destino_id','FK'],['radicado_referencia_id','FK'],['clasificacion_trd_id','FK'],['asunto','varchar(2000)'],['folios','int'],['anexos_descripcion','text'],['canal_ingreso','varchar'],['medio_documento','varchar'],['atencion_preferencial','varchar'],['anulado','bool',1],['motivo_anulacion','text'],['digitalizacion','varchar']],'polls. Formato de número: AAAA + 10 dígitos.'],
+['v3','sgd.Pqrsdf','',[['numero_pqrsdf','varchar(50) único',1],['radicado_id','FK',1],['tipo_solicitud_id','FK',1],['estado_id','FK',1],['asunto','varchar(255)',1],['descripcion','text(1000)',1],['actua_en_funcion_de','varchar(100)',1],['tipo_documento_solicitante_id','FK',1],['numero_documento_solicitante','varchar(50)',1],['nombre_solicitante','varchar(255)',1],['direccion_solicitante','varchar(255)',1],['telefono_celular_solicitante','varchar(30)',1],['correo_solicitante','email(150)',1],['radicado_previo','varchar(60)'],['fecha_radicado_previo','date'],['canal_ingreso_id','FK'],['clasificacion','varchar(100)'],['fecha_vencimiento','date'],['usuario_asignado_id','FK'],['notificacion_correo','bool',1],['observaciones','text']],'juridica. Solo cuenta como cerrada en estado cerrada o respuesta_oficio.'],
+['v1','Catalogos.Personas','33.197',[['IDPersona','int PK'],['TipoIdentificacion','varchar'],['Identificacion','varchar(15)'],['Nombre','nvarchar(120)'],['EMail','varchar(80)'],['Celular','varchar(50)'],['IDMunicipio','varchar(10)'],['IDVereda','varchar(10)']],'9.339 sin número de identificación; 11.932 sin correo; los anónimos usan la persona 1.'],
+['v1','Catalogos.Entidades','358',[['IDEntidad','int PK'],['Identificacion','varchar(50)'],['NombreCompleto','varchar(150)'],['EMail','varchar(80)'],['IDRepresentanteLegal','int'],['IDEntidadPrincipal','int']],'Requiere quitar duplicados.'],
+['v3','sgd.Usuario_cliente','',[['tipo_documento_id','FK',1],['numero_documento','varchar',1],['nombre','varchar',1],['correo','email'],['fecha_registro','date',1]],''],
+['v3','sgd.Entidad_remitente','',[['nombre','varchar',1],['nit','varchar'],['correo','email']],'correspondencia.'],
+['v1','Buzon.MovimientosRadicado','220.023',[['IDMovimientoRadicado','int PK'],['IDRadicado','int'],['IDEstado','tinyint'],['IDRemitente','int'],['IDOficinaRemitente','varchar(6)'],['IDDestinatario','int'],['IDOficinaDestino','varchar(6)'],['IDGrupoUsuarioDestino','int'],['Fecha','datetime'],['FechaLectura','datetime'],['Observaciones','varchar(MAX)'],['EstadoAsignacion','tinyint'],['ConsolidaRespuesta','bit'],['IDMovimientoAnterior','int']],'Historia completa de cada radicado.'],
+['v1','Buzon.AccionTomada','23.776',[['IDMovimientoRadicado','int PK'],['IDAccion','int'],['IDOficinaReasignada','varchar(6)'],['IDUsuarioReasignado','int'],['NumeroDocumentoRta','varchar(12)'],['FechaDocumentoRta','datetime'],['DiasPlazoInicial','int'],['FechaRespuestaInicial','datetime'],['DiasPlazoNueva','int'],['FechaRespuestaNueva','datetime'],['FechaCreacion','datetime']],'IDAccion apunta a TiposPropiedadTramite.'],
+['v1','Buzon.CopiasRadicados','',[['IDRadicado','int'],['IDOficinaDestino','varchar(6)'],['IDDestinatario','int'],['FechaLectura','datetime']],''],
+['v3','sgd.Movimiento_radicado','',[['radicado_id','FK',1],['dependencia_anterior_id','FK'],['dependencia_nueva_id','FK'],['usuario_id','FK'],['accion','varchar'],['motivo','text'],['fecha','timestamp',1]],'Registra cambios de dependencia.'],
+['v3','sgd.Historico_estado_pqrsdf','',[['pqrsdf_id','FK',1],['estado_id','FK',1],['usuario_cambio_id','FK'],['fecha_cambio','timestamp auto',1],['observaciones','text']],''],
+['v3','sgd.Actuacion_pqrsdf','',[['pqrsdf_id','FK',1],['usuario_id','FK'],['fecha','timestamp auto',1],['descripcion','text',1]],''],
+['v3','sgd.Prorroga_termino','',[['radicado_id','FK',1],['usuario_id','FK'],['dias','int',1]],''],
+['v3','sgd.Radicado_dependencia_apoyo','',[['radicado_id','FK',1],['dependencia_id','FK',1]],''],
+['v1','Buzon.RadicadosDigitalesRespuesta','16.671',[['IDRadicadoPrincipal','int'],['IDRadicadoDigital','int'],['TipoRespuesta','tinyint']],'Une la entrada con el radicado que la responde. Tipos 1 a 7.'],
+['v1','Buzon.RadicadoOficinas','35.631',[['IDRadicado','int'],['IDOficinaRemitente','varchar(6)'],['IDOficinaResponsable','varchar(6)'],['IDEstado','tinyint'],['IDSerie','int'],['IDSubserie','int'],['IdentificadorTRD','varchar(100)'],['TRDRevisada','bit']],'Estado y TRD por oficina.'],
+['v3','sgd.Respuesta_pqrsdf','',[['pqrsdf_id','FK',1],['plantilla_id','FK'],['contenido','text',1],['fecha','timestamp auto',1]],''],
+['v3','sgd.Documento_digital','',[['tipo','varchar',1],['estado','varchar',1],['numero','varchar(30) único',1],['asunto','varchar(500)'],['contenido_html','text'],['radicado_respuesta_id','FK'],['radicado_salida_id','FK'],['elaborado_por_id','FK'],['dependencia_id','FK'],['clasificacion_trd_id','FK']],'Unifica Digitales y Digitales2.'],
+['v3','sgd.Correspondencia_recibida','',[['radicado_id','FK',1],['estado','varchar',1],['requiere_respuesta','bool'],['usuario_asignado_id','FK'],['fecha_cierre','timestamp'],['resuelta_en_atencion','bool']],'Para entradas que no son PQRSDF.'],
+['v1','Buzon.ArchivosAdjuntos','29.669',[['IDArchivoAdjunto','int PK'],['IDRadicado','int'],['Nombre','varchar(255)'],['Size','varchar(20)'],['DirLocal','varchar'],['LinkOneDrive','varchar(1000)'],['Publicado','bit'],['Migrado','bit']],'3.433 con ruta local, 0 con OneDrive, unos 26.283 sin ubicación.'],
+['v1','Buzon.Predios','',[['IDRadicado','int'],['IDPredio','int']],'El número predial está en Catalogos.Predios: verificar.'],
+['v3','sgd.Documento_aportado','',[['radicado_id','FK',1],['nombre','varchar',1],['url','varchar'],['es_digital','bool',1],['tipo_documento_aportado_id','FK',1],['tipo_formato_id','FK',1]],''],
+['v3','sgd.Radicado_predio','',[['radicado_id','FK',1],['numero_predial','varchar'],['matricula_inmobiliaria','varchar'],['orden','int',1]],''],
+['v1','Buzon.Consecutivos','15',[['IDOficinaRadica','varchar(6)'],['IDTipoDocumento','int'],['Ano','int'],['Consecutivo','int']],'Número = oficina(2) + año(2) + tipo(1) + 1 + consecutivo(5).'],
+['v3','sgd.Consecutivo_radicado','',[['vigencia','int',1],['ultimo','int',1]],'Contador anual con bloqueo.'],
+['v1','Catalogos.Oficinas','24',[['IDOficina','varchar(6)'],['Nombre','varchar(100)'],['Sigla','varchar(30)'],['Activa','bit'],['IDOficinaPrincipal','varchar(6)'],['EsProvincial','bit']],'16 inactivas; faltan 101 OCI, 301 GD y 401 CID.'],
+['v1','Catalogos.Tramites','27',[['IDTramite','int PK'],['IDTipoTramite','tinyint'],['Descripcion','varchar(80)'],['DiasRespuesta','int'],['UnidadDiasRta','tinyint'],['RequiereRespuesta','bit']],'Tipos: Derecho de Petición, Acción Jurídica, Trámite Ordinario.'],
+['v1','Catalogos.MediosComunicacion','8',[['IDMedioComunicacion','int PK'],['Nombre','varchar(30)']],'Sin equivalencia: 13 Digital (23.415), 1 Oficio (12.889), 12 Visita personal (3.693).'],
+['v1','Catalogos.Estados','',[['IDEstado','tinyint PK'],['Nombre','varchar(60)']],'Estados 11, 15 y 23 sin destino definido.'],
+['v1','Catalogos.TRD','148',[['IDTRD','int PK'],['IDTRDPrincipal','int'],['IDOficina','varchar(6)'],['Codigo','varchar(16)'],['Nombre','varchar(500)'],['Nivel','tinyint'],['ArchivoGestion','int'],['ArchivoCentral','int'],['DisposionFinal','tinyint'],['Activo','bit']],'Importador importar_trd existente.'],
+['v1','Catalogos.TiposPropiedadTramite','',[['IDTipoPropiedad','int PK'],['Nombre','varchar']],'Temas y acciones (IDTema, IDAccion).'],
+['v1','Catalogos.Festivos','480',[['Fecha','date']],'Solo 2020, 2021, 2022 y 2025.'],
+['v3','erp.Dependencia','',[['nombre','varchar',1],['sigla','varchar'],['activa','bool',1],['correo_institucional','varchar']],'Catálogo ya poblado en V3.'],
+['v3','tramites.Tipo_radicado','',[['code','varchar',1],['dispname','varchar',1]],''],
+['v3','sgd.Tipo_solicitud_pqrsdf','',[['code','varchar(20)',1],['dispname','varchar(100)',1],['dias_habiles','int',1]],'P, Q, R, S, D, F, PD, C.'],
+['v3','sgd.Canal_pqrsdf','',[['code','varchar',1],['dispname','varchar',1]],''],
+['v3','sgd.Estado_pqrsdf','',[['code','varchar',1],['dispname','varchar',1]],''],
+['v3','sgd.Elemento_trd','',[['version_id','FK',1],['origen_id','varchar(30)'],['codigo','varchar(30)',1],['nombre','varchar(500)',1],['padre_id','FK'],['dependencia_id','FK'],['nivel','varchar',1],['retencion_gestion','smallint'],['retencion_central','smallint'],['conservacion_total','bool'],['eliminacion','bool'],['seleccion','bool'],['medio_tecnico','bool'],['activo','bool',1]],''],
+['v1','Digitales.Documentos','',[['IDDocumento','int PK'],['IDTipoDocumento','tinyint'],['IDEstado','tinyint'],['Asunto','varchar(500)'],['Contenido','ntext'],['Folios','int'],['UsuarioCreacion','varchar(16)']],'Oficios y memorandos.'],
+['v1','Digitales.Destinatarios','',[['IDDocumento','int'],['IDOficina','varchar(6)'],['IDUsuario','int'],['Copia','bit'],['EMail','varchar(100)'],['Direccion','varchar(100)']],''],
+['v1','Digitales.Actores','',[['IDDocumento','int'],['IDUsuario','int'],['Tipo','tinyint']],''],
+['v1','Digitales.Adjuntos','',[['IDDocumento','int'],['Nombre','varchar']],''],
+['v3','sgd.Destinatario_interno','',[['documento_id','FK',1],['tipo','para|copia',1],['dependencia_id','FK'],['usuario_id','FK'],['nombre_externo','varchar(300)'],['email_externo','email']],''],
+['v3','sgd.Participante_documento','',[['documento_id','FK',1],['usuario_id','FK',1],['rol','varchar',1],['decision','varchar',1]],''],
+['v3','sgd.Adjunto_documento','',[['documento_id','FK',1],['nombre','varchar(255)',1],['archivo','varchar(255)',1],['tamano','int']],''],
+['v1','Seguridad.Usuarios','',[['IDUsuario','int PK'],['Login','varchar(16)'],['Nombre','varchar(60)'],['EMail','varchar(60)'],['Password','varchar(32)'],['Activo','bit']],''],
+['v1','Seguridad.PermisoRadicado','',[['IDRadicado','int'],['IDUsuario','int'],['IDOficina','varchar(6)']],'Reserva por radicado.'],
+['v3','auth.Usuario_interno','',[['username','varchar',1],['nombre','varchar',1],['email','email',1],['identificacion','varchar único',1],['is_active','bool',1]],''],
+['v3','core.MigracionSidcar','',[['tabla_origen','varchar(60)',1],['id_origen','varchar(40)',1],['destino','GenericFK',1],['datos_originales','JSON',1],['lote','varchar(30)',1]],'Tabla puente propuesta: no existe aún en V3.',1]
+];
+const G=[
+['Radicación','El núcleo: cada radicado de SIDCAR crea un sgd.Radicado y, si es PQRSDF según la regla aprobada, una sgd.Pqrsdf.',['Buzon.Radicados','Buzon.InfoAdicionalRadicado'],['sgd.Radicado','sgd.Pqrsdf','sgd.Correspondencia_recibida']],
+['Terceros','Se cargan antes que los radicados. Depurar duplicados y no tratar la persona 1 (anónimos) como tercero real.',['Catalogos.Personas','Catalogos.Entidades'],['sgd.Usuario_cliente','sgd.Entidad_remitente']],
+['Historial y actuaciones','Sin destino completo: V3 guarda dependencias, no lecturas, estados ni la cadena de movimientos.',['Buzon.MovimientosRadicado','Buzon.AccionTomada','Buzon.CopiasRadicados'],['sgd.Movimiento_radicado','sgd.Historico_estado_pqrsdf','sgd.Actuacion_pqrsdf','sgd.Prorroga_termino','sgd.Radicado_dependencia_apoyo']],
+['Respuestas y clasificación por oficina','Por diseñar: el vínculo entrada-respuesta y la TRD por oficina.',['Buzon.RadicadosDigitalesRespuesta','Buzon.RadicadoOficinas'],['sgd.Respuesta_pqrsdf','sgd.Documento_digital']],
+['Adjuntos y predios','Requiere ubicar y trasladar los archivos antes de cargar.',['Buzon.ArchivosAdjuntos','Buzon.Predios'],['sgd.Documento_aportado','sgd.Radicado_predio']],
+['Numeración','No copiar: crear antes la fila del año con el último valor propio de V3.',['Buzon.Consecutivos'],['sgd.Consecutivo_radicado']],
+['Catálogos','Homologación validada por Gestión Documental y Jurídica. Solo la TRD tiene importador.',['Catalogos.Oficinas','Catalogos.Tramites','Catalogos.MediosComunicacion','Catalogos.Estados','Catalogos.TRD','Catalogos.TiposPropiedadTramite','Catalogos.Festivos'],['erp.Dependencia','tramites.Tipo_radicado','sgd.Tipo_solicitud_pqrsdf','sgd.Canal_pqrsdf','sgd.Estado_pqrsdf','sgd.Elemento_trd']],
+['Documentos digitales','Fuera del alcance PQRSDF del informe; incluidos para el SGD completo.',['Digitales.Documentos','Digitales.Destinatarios','Digitales.Actores','Digitales.Adjuntos'],['sgd.Destinatario_interno','sgd.Participante_documento','sgd.Adjunto_documento']],
+['Usuarios y reserva','Las contraseñas no se migran. PermisoRadicado no tiene equivalente.',['Seguridad.Usuarios','Seguridad.PermisoRadicado'],['auth.Usuario_interno']],
+['Trazabilidad','Cada registro cargado deja su fila puente; hace la carga idempotente.',[],['core.MigracionSidcar']]
+];
+const L0=[
+['Buzon.Radicados.IDRadicado','core.MigracionSidcar.id_origen','propuesta','Con tabla_origen = Buzon.Radicados.'],
+['Buzon.Radicados.NumeroRadicado','sgd.Radicado.numero_radicado','pendiente','Conservar el número. Crear antes la fila de Consecutivo_radicado del año: un número como 20261127126 llevaría el contador a unos 261 millones.'],
+['Buzon.Radicados.FechaRadicado','sgd.Radicado.fecha_radicado','pendiente','Fijar con una escritura posterior a la inserción. Hora local tal cual (USE_TZ=False).'],
+['Buzon.Radicados.IDTipoDocumento','sgd.Radicado.sentido','pendiente','Entrada, salida o interno.'],
+['Buzon.Radicados.IDTramite','sgd.Radicado.tipo_radicado_id','propuesta','tipo_radicado es obligatorio: definir regla.'],
+['Buzon.Radicados.IDTramite','sgd.Radicado.tipo_tramite_id','propuesta',''],
+['Buzon.Radicados.IDEstado','sgd.Radicado.anulado','propuesta','Solo estado 35 ANULADO.'],
+['Buzon.Radicados.IDEstado','sgd.Pqrsdf.estado_id','propuesta','Matriz de estados del informe; 11, 15 y 23 sin definir.'],
+['Buzon.Radicados.IDEstado','sgd.Correspondencia_recibida.estado','propuesta','Si no es PQRSDF.'],
+['Buzon.Radicados.IDPersona','sgd.Radicado.usuario_cliente_id','pendiente','Cargar antes los terceros.'],
+['Buzon.Radicados.IDEntidad','sgd.Radicado.entidad_remitente_id','pendiente',''],
+['Buzon.Radicados.IDMunicipio','sgd.Radicado.municipio_id','pendiente','Cruce por código de municipio.'],
+['Buzon.Radicados.IDOficinaDestino','sgd.Radicado.dependencia_destino_id','propuesta','Asignarla siempre: si va vacía, V3 enruta solo.'],
+['Buzon.Radicados.IDUsuarioRadica','sgd.Radicado.usuario_interno_id','pendiente','Homologar usuarios.'],
+['Buzon.Radicados.IDMedioComunicacion','sgd.Radicado.canal_ingreso','propuesta','Medios 1, 12 y 13 (unos 40.000 radicados) sin equivalencia.'],
+['Buzon.Radicados.IDMedioComunicacion','sgd.Radicado.medio_documento','propuesta',''],
+['Buzon.Radicados.IDMedioComunicacion','sgd.Pqrsdf.canal_ingreso_id','propuesta','Web y móvil → virtual; correo → correo_electronico; ventanilla → presencial.'],
+['Buzon.Radicados.IDTRD','sgd.Radicado.clasificacion_trd_id','pendiente','Cruce por Elemento_trd.origen_id.'],
+['Buzon.Radicados.IDRadicadoReferencia','sgd.Radicado.radicado_referencia_id','pendiente','Segunda pasada, con todos los radicados cargados.'],
+['Buzon.Radicados.Asunto','sgd.Radicado.asunto','pendiente','Hasta 2.000: 24 exceden.'],
+['Buzon.Radicados.Asunto','sgd.Pqrsdf.asunto','propuesta','Primeros 255 caracteres: 3.178 exceden.'],
+['Buzon.Radicados.Asunto','sgd.Pqrsdf.descripcion','propuesta','Texto completo (revisar límite de 1.000).'],
+['Buzon.Radicados.Folios','sgd.Radicado.folios','pendiente','Directo.'],
+['Buzon.Radicados.Anexos','sgd.Radicado.anexos_descripcion','pendiente','Directo.'],
+['Buzon.Radicados.IDTema','sgd.Pqrsdf.tipo_solicitud_id','propuesta','Regla: TipoSolicitudPQR y, si está vacío, el tema.'],
+['Buzon.Radicados.IDTema','sgd.Pqrsdf.clasificacion','propuesta','Se pierde el catálogo; queda el nombre.'],
+['Buzon.Radicados.NumDocRemitente','sgd.Pqrsdf.radicado_previo','propuesta','Semántica dudosa: es el número del oficio del ciudadano.'],
+['Buzon.Radicados.FechaDocRemitente','sgd.Pqrsdf.fecha_radicado_previo','propuesta','De fecha y hora a fecha.'],
+['Buzon.Radicados.FRespuestaCalculada','sgd.Pqrsdf.fecha_vencimiento','propuesta','Conservar o recalcular: 16,4 % de 2026 cae en fin de semana.'],
+['Buzon.Radicados.FechaRespuesta','sgd.Correspondencia_recibida.fecha_cierre','propuesta','Pqrsdf no tiene fecha de cierre.'],
+['Buzon.InfoAdicionalRadicado.TipoSolicitudPQR','sgd.Pqrsdf.tipo_solicitud_id','propuesta','Solo 1.414 con dato.'],
+['Buzon.InfoAdicionalRadicado.IDTipoAtencionPreferencial','sgd.Radicado.atencion_preferencial','propuesta','Homologar a las 11 categorías de V3.'],
+['Buzon.InfoAdicionalRadicado.TieneRiesgo','sgd.Radicado.atencion_preferencial','propuesta',''],
+['Buzon.InfoAdicionalRadicado.IDOpcionFinalizarTramite','sgd.Correspondencia_recibida.resuelta_en_atencion','propuesta',''],
+['Catalogos.Personas.Identificacion','sgd.Usuario_cliente.numero_documento','pendiente','9.339 sin número: no inventar.'],
+['Catalogos.Personas.TipoIdentificacion','sgd.Usuario_cliente.tipo_documento_id','propuesta','RadicarPQR fija CC: no confiar sin validar.'],
+['Catalogos.Personas.Nombre','sgd.Usuario_cliente.nombre','pendiente',''],
+['Catalogos.Personas.EMail','sgd.Usuario_cliente.correo','pendiente','11.932 sin correo.'],
+['Catalogos.Personas.Identificacion','sgd.Pqrsdf.numero_documento_solicitante','propuesta','Copia en la PQRSDF.'],
+['Catalogos.Personas.TipoIdentificacion','sgd.Pqrsdf.tipo_documento_solicitante_id','propuesta',''],
+['Catalogos.Personas.Nombre','sgd.Pqrsdf.nombre_solicitante','propuesta',''],
+['Catalogos.Personas.EMail','sgd.Pqrsdf.correo_solicitante','propuesta',''],
+['Catalogos.Personas.Celular','sgd.Pqrsdf.telefono_celular_solicitante','propuesta',''],
+['Catalogos.Entidades.Identificacion','sgd.Entidad_remitente.nit','propuesta',''],
+['Catalogos.Entidades.NombreCompleto','sgd.Entidad_remitente.nombre','pendiente','Usar el guardado del modelo para normalizar y evitar duplicados.'],
+['Catalogos.Entidades.EMail','sgd.Entidad_remitente.correo','propuesta',''],
+['Buzon.MovimientosRadicado.IDRadicado','sgd.Movimiento_radicado.radicado_id','pendiente',''],
+['Buzon.MovimientosRadicado.IDOficinaRemitente','sgd.Movimiento_radicado.dependencia_anterior_id','pendiente',''],
+['Buzon.MovimientosRadicado.IDOficinaDestino','sgd.Movimiento_radicado.dependencia_nueva_id','pendiente',''],
+['Buzon.MovimientosRadicado.IDRemitente','sgd.Movimiento_radicado.usuario_id','propuesta','Quién movió; el destinatario no tiene campo.'],
+['Buzon.MovimientosRadicado.IDEstado','sgd.Movimiento_radicado.accion','propuesta',''],
+['Buzon.MovimientosRadicado.Observaciones','sgd.Movimiento_radicado.motivo','propuesta',''],
+['Buzon.MovimientosRadicado.Fecha','sgd.Movimiento_radicado.fecha','pendiente','Fijar después de insertar.'],
+['Buzon.MovimientosRadicado.IDEstado','sgd.Historico_estado_pqrsdf.estado_id','propuesta','Solo para PQRSDF.'],
+['Buzon.MovimientosRadicado.Fecha','sgd.Historico_estado_pqrsdf.fecha_cambio','propuesta','Campo automático: reescribir después.'],
+['Buzon.MovimientosRadicado.ConsolidaRespuesta','sgd.Radicado_dependencia_apoyo.dependencia_id','propuesta','Oficinas que consolidan la respuesta.'],
+['Buzon.AccionTomada.IDAccion','sgd.Actuacion_pqrsdf.descripcion','propuesta','Texto generado desde movimiento + acción.'],
+['Buzon.AccionTomada.FechaCreacion','sgd.Actuacion_pqrsdf.fecha','propuesta','Campo automático: reescribir después.'],
+['Buzon.AccionTomada.DiasPlazoNueva','sgd.Prorroga_termino.dias','propuesta','Días nuevos menos días iniciales.'],
+['Buzon.AccionTomada.FechaRespuestaNueva','sgd.Pqrsdf.fecha_vencimiento','propuesta','Vencimiento vigente tras la prórroga.'],
+['Buzon.AccionTomada.NumeroDocumentoRta','sgd.Respuesta_pqrsdf.contenido','propuesta','Texto mínimo con número y fecha del oficio.'],
+['Buzon.AccionTomada.FechaDocumentoRta','sgd.Respuesta_pqrsdf.fecha','propuesta','Campo automático: reescribir después.'],
+['Buzon.AccionTomada.IDOficinaReasignada','sgd.Movimiento_radicado.dependencia_nueva_id','propuesta','Reasignación como movimiento.'],
+['Buzon.CopiasRadicados.IDOficinaDestino','sgd.Radicado_dependencia_apoyo.dependencia_id','propuesta','No guarda la lectura.'],
+['Buzon.RadicadosDigitalesRespuesta.IDRadicadoPrincipal','sgd.Documento_digital.radicado_respuesta_id','propuesta','Por diseñar.'],
+['Buzon.RadicadosDigitalesRespuesta.IDRadicadoDigital','sgd.Documento_digital.radicado_salida_id','propuesta','Por diseñar; alternativa: radicado_referencia.'],
+['Buzon.RadicadoOficinas.IDOficinaResponsable','sgd.Radicado_dependencia_apoyo.dependencia_id','propuesta',''],
+['Buzon.RadicadoOficinas.IDSubserie','sgd.Radicado.clasificacion_trd_id','propuesta','V3 admite una sola TRD por radicado.'],
+['Buzon.ArchivosAdjuntos.IDRadicado','sgd.Documento_aportado.radicado_id','pendiente',''],
+['Buzon.ArchivosAdjuntos.Nombre','sgd.Documento_aportado.nombre','pendiente',''],
+['Buzon.ArchivosAdjuntos.DirLocal','sgd.Documento_aportado.url','propuesta','Solo 3.433 tienen ruta. Trasladar a almacenamiento de objetos con hash.'],
+['Buzon.ArchivosAdjuntos.LinkOneDrive','sgd.Documento_aportado.url','propuesta','0 con enlace en la réplica.'],
+['Buzon.Predios.IDPredio','sgd.Radicado_predio.numero_predial','propuesta','Vía Catalogos.Predios.'],
+['Buzon.Predios.IDRadicado','sgd.Radicado_predio.radicado_id','pendiente',''],
+['Buzon.Consecutivos.Ano','sgd.Consecutivo_radicado.vigencia','propuesta','No copiar valores: solo crear la fila de cada año.'],
+['Catalogos.Oficinas.Nombre','erp.Dependencia.nombre','propuesta','100 → Gerencia General, 200 → CAF, 300 → STCI, 400 → SAF, 500 → Gerencia Técnica.'],
+['Catalogos.Oficinas.Sigla','erp.Dependencia.sigla','propuesta',''],
+['Catalogos.Oficinas.Activa','erp.Dependencia.activa','propuesta','16 inactivas: solo si se migra el histórico.'],
+['Catalogos.Tramites.IDTramite','tramites.Tipo_radicado.code','propuesta',''],
+['Catalogos.Tramites.Descripcion','sgd.Tipo_solicitud_pqrsdf.dispname','propuesta','Solo los de tipo Derecho de Petición.'],
+['Catalogos.Tramites.DiasRespuesta','sgd.Tipo_solicitud_pqrsdf.dias_habiles','propuesta','Unidad 2 suma un día: el plazo 30 vence a los 31.'],
+['Catalogos.Tramites.RequiereRespuesta','sgd.Correspondencia_recibida.requiere_respuesta','propuesta',''],
+['Catalogos.MediosComunicacion.Nombre','sgd.Canal_pqrsdf.dispname','propuesta','Mensajería sin equivalente.'],
+['Catalogos.Estados.Nombre','sgd.Estado_pqrsdf.dispname','propuesta','1 y 34 → radicado; 2 y 3 → recibido; 4 y 5 → asignada; 6, 7 y 10 → cerrada; 12 → en_gestion.'],
+['Catalogos.TRD.IDTRD','sgd.Elemento_trd.origen_id','probado','importar_trd.'],
+['Catalogos.TRD.IDTRDPrincipal','sgd.Elemento_trd.padre_id','probado',''],
+['Catalogos.TRD.IDOficina','sgd.Elemento_trd.dependencia_id','probado',''],
+['Catalogos.TRD.Codigo','sgd.Elemento_trd.codigo','probado',''],
+['Catalogos.TRD.Nombre','sgd.Elemento_trd.nombre','probado',''],
+['Catalogos.TRD.Nivel','sgd.Elemento_trd.nivel','probado',''],
+['Catalogos.TRD.ArchivoGestion','sgd.Elemento_trd.retencion_gestion','probado',''],
+['Catalogos.TRD.ArchivoCentral','sgd.Elemento_trd.retencion_central','probado',''],
+['Catalogos.TRD.DisposionFinal','sgd.Elemento_trd.conservacion_total','probado','Máscara CT=2.'],
+['Catalogos.TRD.DisposionFinal','sgd.Elemento_trd.eliminacion','probado','Máscara E=4.'],
+['Catalogos.TRD.DisposionFinal','sgd.Elemento_trd.medio_tecnico','probado','Máscara M=8.'],
+['Catalogos.TRD.DisposionFinal','sgd.Elemento_trd.seleccion','probado','Máscara S=16.'],
+['Catalogos.TRD.Activo','sgd.Elemento_trd.activo','probado',''],
+['Digitales.Documentos.IDEstado','sgd.Documento_digital.estado','propuesta',''],
+['Digitales.Documentos.IDTipoDocumento','sgd.Documento_digital.tipo','propuesta',''],
+['Digitales.Documentos.Asunto','sgd.Documento_digital.asunto','propuesta','500 = 500.'],
+['Digitales.Documentos.Contenido','sgd.Documento_digital.contenido_html','propuesta','Verificar formato real (RTF, HTML o texto).'],
+['Digitales.Documentos.UsuarioCreacion','sgd.Documento_digital.elaborado_por_id','propuesta','Buscar por Login.'],
+['Digitales.Destinatarios.Copia','sgd.Destinatario_interno.tipo','propuesta','Copia → copia; si no → para.'],
+['Digitales.Destinatarios.IDOficina','sgd.Destinatario_interno.dependencia_id','propuesta',''],
+['Digitales.Destinatarios.IDUsuario','sgd.Destinatario_interno.usuario_id','propuesta',''],
+['Digitales.Destinatarios.EMail','sgd.Destinatario_interno.email_externo','propuesta',''],
+['Digitales.Actores.IDUsuario','sgd.Participante_documento.usuario_id','propuesta',''],
+['Digitales.Actores.Tipo','sgd.Participante_documento.rol','propuesta','Confirmar valores de Tipo.'],
+['Digitales.Adjuntos.Nombre','sgd.Adjunto_documento.nombre','propuesta',''],
+['Seguridad.Usuarios.Login','auth.Usuario_interno.username','pendiente','Cruzar con usuarios V3 existentes.'],
+['Seguridad.Usuarios.Nombre','auth.Usuario_interno.nombre','pendiente',''],
+['Seguridad.Usuarios.EMail','auth.Usuario_interno.email','pendiente',''],
+['Seguridad.Usuarios.Activo','auth.Usuario_interno.is_active','pendiente','Retirados como inactivos.']
+];
+const D0={
+'sgd.Radicado|motivo_anulacion':['fijo',"''",'Default Django.'],
+'sgd.Radicado|digitalizacion':['fijo',"'no_aplica'",'Default Django.'],
+'sgd.Pqrsdf|numero_pqrsdf':['derivado','NumeroRadicado (decisión D3)','Único y obligatorio.'],
+'sgd.Pqrsdf|radicado_id':['derivado','FK al sgd.Radicado creado por el ETL',''],
+'sgd.Pqrsdf|actua_en_funcion_de':['fijo',"'Nombre propio' o 'Representante legal' si viene de una entidad",''],
+'sgd.Pqrsdf|direccion_solicitante':['fijo',"'' (sin inventar valores)",'Confirmar nulabilidad en Django.'],
+'sgd.Pqrsdf|notificacion_correo':['fijo','false',''],
+'sgd.Usuario_cliente|fecha_registro':['derivado','FechaRadicado del primer radicado del tercero',''],
+'sgd.Movimiento_radicado|radicado_id':['derivado','FK al radicado migrado',''],
+'sgd.Historico_estado_pqrsdf|pqrsdf_id':['derivado','FK a la PQRSDF migrada',''],
+'sgd.Actuacion_pqrsdf|pqrsdf_id':['derivado','FK a la PQRSDF migrada',''],
+'sgd.Prorroga_termino|radicado_id':['derivado','FK al radicado migrado',''],
+'sgd.Radicado_dependencia_apoyo|radicado_id':['derivado','FK al radicado migrado',''],
+'sgd.Respuesta_pqrsdf|pqrsdf_id':['derivado','FK a la PQRSDF migrada',''],
+'sgd.Respuesta_pqrsdf|plantilla_id':['fijo',"Plantilla 'Histórico SIDCAR'",''],
+'sgd.Documento_digital|numero':['derivado','NumeroRadicado del radicado de salida','Borradores sin radicado: decidir.'],
+'sgd.Correspondencia_recibida|radicado_id':['derivado','FK al radicado migrado',''],
+'sgd.Correspondencia_recibida|usuario_asignado_id':['derivado','Destinatario del último movimiento abierto',''],
+'sgd.Documento_aportado|es_digital':['derivado','true si hay ruta o enlace',''],
+'sgd.Documento_aportado|tipo_documento_aportado_id':['fijo',"Valor propio 'Histórico SIDCAR'",'Obligatorio en V3.'],
+'sgd.Documento_aportado|tipo_formato_id':['derivado','Por extensión del nombre; fallback pdf',''],
+'sgd.Radicado_predio|orden':['autogenerado','row_number() por radicado',''],
+'sgd.Consecutivo_radicado|ultimo':['derivado','Último valor propio de V3 en el año, o 0','Nunca el máximo de SIDCAR.'],
+'erp.Dependencia|correo_institucional':['fijo',"''",''],
+'tramites.Tipo_radicado|dispname':['derivado','Descripción del trámite homologado',''],
+'sgd.Tipo_solicitud_pqrsdf|code':['derivado','P, Q, R, S, D, F, PD, C','Faltan temas 699, 700, traslado y recurso.'],
+'sgd.Canal_pqrsdf|code':['derivado','Tabla de canales del informe',''],
+'sgd.Estado_pqrsdf|code':['derivado','Matriz de estados del informe',''],
+'sgd.Elemento_trd|version_id':['derivado',"VersionTRD 'SIDCAR histórica'",''],
+'sgd.Destinatario_interno|documento_id':['derivado','FK al documento migrado',''],
+'sgd.Participante_documento|documento_id':['derivado','FK al documento migrado',''],
+'sgd.Participante_documento|decision':['fijo',"'aprobado' en documentos aprobados",''],
+'sgd.Adjunto_documento|documento_id':['derivado','FK al documento migrado',''],
+'auth.Usuario_interno|identificacion':['derivado',"Conciliar; si falta, 'SID-USR-' || IDUsuario",'Único y obligatorio.'],
+'core.MigracionSidcar|tabla_origen':['derivado','Nombre de la tabla SIDCAR',''],
+'core.MigracionSidcar|destino':['derivado','Registro V3 creado',''],
+'core.MigracionSidcar|datos_originales':['derivado','Fila completa de SIDCAR en JSON','Guarda lo que no tiene campo.'],
+'core.MigracionSidcar|lote':['fijo','Año o número de lote','']
+};
+const N0={
+'Buzon.Radicados|IDOficinaRadica':['puente','Sin campo en V3.'],
+'Buzon.Radicados|DiasPlazo':['puente','V3 toma el plazo del tipo.'],
+'Buzon.Radicados|UnidadPlazo':['puente','V3 solo maneja días hábiles.'],
+'Buzon.Radicados|FRtaCalculadaInicial':['pendiente','Vencimiento original: base del reporte SAU. Agregar fecha_vencimiento_inicial o guardar en puente.'],
+'Buzon.Radicados|Prioridad':['puente','Sin campo en V3.'],
+'Buzon.Radicados|ColorAlerta':['no','Se recalcula en V3.'],
+'Buzon.Radicados|Observaciones':['pendiente','Sin campo identificado en Radicado.'],
+'Buzon.Radicados|UsuarioCreacion':['puente','Auditoría.'],
+'Buzon.Radicados|FechaCreacion':['puente','Auditoría.'],
+'Buzon.InfoAdicionalRadicado|IDVereda':['puente','V3 no tiene veredas.'],
+'Buzon.InfoAdicionalRadicado|IDProcesoEspecial':['puente',''],
+'Buzon.MovimientosRadicado|FechaLectura':['pendiente','V3 no guarda lecturas de movimientos.'],
+'Buzon.MovimientosRadicado|IDMovimientoAnterior':['puente','Cadena; V3 ordena por fecha.'],
+'Buzon.MovimientosRadicado|IDDestinatario':['pendiente','Usuario destino sin campo.'],
+'Buzon.RadicadosDigitalesRespuesta|TipoRespuesta':['pendiente','Tipos 1 a 7 sin destino.'],
+'Buzon.RadicadoOficinas|IdentificadorTRD':['pendiente','Identificador de expediente.'],
+'Buzon.ArchivosAdjuntos|Migrado':['no','Marca interna.'],
+'Catalogos.Festivos|Fecha':['no','Los festivos se calculan en core/services/dias_habiles.py.'],
+'Catalogos.Tramites|UnidadDiasRta':['pendiente','Días hábiles o calendario.'],
+'Seguridad.Usuarios|Password':['no','Hash de 32 caracteres: no migrar; restablecer contraseñas.'],
+'Seguridad.PermisoRadicado|IDRadicado':['pendiente','Sin equivalente: radicados reservados quedarían visibles.']
+};
+
+const ADDID=['sgd.Radicado','sgd.Pqrsdf','sgd.Usuario_cliente','sgd.Entidad_remitente','erp.Dependencia','sgd.Elemento_trd','sgd.Documento_digital','auth.Usuario_interno','sgd.Estado_pqrsdf','sgd.Tipo_solicitud_pqrsdf','sgd.Canal_pqrsdf','tramites.Tipo_radicado'];
+const tbl={};T.forEach(t=>tbl[t[1]]={side:t[0],name:t[1],rows:t[2],fields:t[3].slice(),note:t[4],prop:!!t[5]});
+ADDID.forEach(n=>tbl[n].fields.unshift(['id','bigint PK']));
+const FK=[
+['Buzon.Radicados.IDEstado','Catalogos.Estados.IDEstado'],['Buzon.Radicados.IDTramite','Catalogos.Tramites.IDTramite'],['Buzon.Radicados.IDPersona','Catalogos.Personas.IDPersona'],['Buzon.Radicados.IDEntidad','Catalogos.Entidades.IDEntidad'],['Buzon.Radicados.IDOficinaDestino','Catalogos.Oficinas.IDOficina'],['Buzon.Radicados.IDMedioComunicacion','Catalogos.MediosComunicacion.IDMedioComunicacion'],['Buzon.Radicados.IDTRD','Catalogos.TRD.IDTRD'],['Buzon.Radicados.IDTema','Catalogos.TiposPropiedadTramite.IDTipoPropiedad'],['Buzon.MovimientosRadicado.IDRadicado','Buzon.Radicados.IDRadicado'],['Buzon.AccionTomada.IDMovimientoRadicado','Buzon.MovimientosRadicado.IDMovimientoRadicado'],['Buzon.ArchivosAdjuntos.IDRadicado','Buzon.Radicados.IDRadicado'],['Buzon.MovimientosRadicado.IDEstado','Catalogos.Estados.IDEstado'],['Catalogos.TRD.IDOficina','Catalogos.Oficinas.IDOficina'],['Digitales.Destinatarios.IDDocumento','Digitales.Documentos.IDDocumento'],['Digitales.Actores.IDDocumento','Digitales.Documentos.IDDocumento'],['Digitales.Adjuntos.IDDocumento','Digitales.Documentos.IDDocumento'],['Buzon.Radicados.IDUsuarioRadica','Seguridad.Usuarios.IDUsuario'],
+['sgd.Radicado.usuario_cliente_id','sgd.Usuario_cliente.id'],['sgd.Radicado.entidad_remitente_id','sgd.Entidad_remitente.id'],['sgd.Radicado.dependencia_destino_id','erp.Dependencia.id'],['sgd.Radicado.clasificacion_trd_id','sgd.Elemento_trd.id'],['sgd.Radicado.usuario_interno_id','auth.Usuario_interno.id'],['sgd.Radicado.tipo_radicado_id','tramites.Tipo_radicado.id'],['sgd.Radicado.radicado_referencia_id','sgd.Radicado.id'],['sgd.Pqrsdf.radicado_id','sgd.Radicado.id'],['sgd.Pqrsdf.estado_id','sgd.Estado_pqrsdf.id'],['sgd.Pqrsdf.tipo_solicitud_id','sgd.Tipo_solicitud_pqrsdf.id'],['sgd.Pqrsdf.canal_ingreso_id','sgd.Canal_pqrsdf.id'],['sgd.Correspondencia_recibida.radicado_id','sgd.Radicado.id'],['sgd.Movimiento_radicado.radicado_id','sgd.Radicado.id'],['sgd.Movimiento_radicado.dependencia_nueva_id','erp.Dependencia.id'],['sgd.Historico_estado_pqrsdf.pqrsdf_id','sgd.Pqrsdf.id'],['sgd.Actuacion_pqrsdf.pqrsdf_id','sgd.Pqrsdf.id'],['sgd.Prorroga_termino.radicado_id','sgd.Radicado.id'],['sgd.Radicado_dependencia_apoyo.radicado_id','sgd.Radicado.id'],['sgd.Respuesta_pqrsdf.pqrsdf_id','sgd.Pqrsdf.id'],['sgd.Documento_digital.radicado_respuesta_id','sgd.Radicado.id'],['sgd.Documento_aportado.radicado_id','sgd.Radicado.id'],['sgd.Radicado_predio.radicado_id','sgd.Radicado.id'],['sgd.Elemento_trd.padre_id','sgd.Elemento_trd.id'],['sgd.Elemento_trd.dependencia_id','erp.Dependencia.id'],['sgd.Destinatario_interno.documento_id','sgd.Documento_digital.id'],['sgd.Participante_documento.documento_id','sgd.Documento_digital.id'],['sgd.Adjunto_documento.documento_id','sgd.Documento_digital.id']
+].map(([a,b])=>[k2(a),k2(b)]);
+function k2(p){const i=p.lastIndexOf('.');return p.slice(0,i)+'|'+p.slice(i+1)}
+const W=260,HEAD=40,ROW=18,FOOT=18,X1=60,X3=60+W+300;
+const KEY='lienzo-sgd-v2';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=s=>document.querySelector(s);
+function alignLayout(lay){const out={};let y=70;G.forEach(([title,,L,R])=>{const vis=n=>!lay||!lay[n]||lay[n].show!==false;
+  const Lv=L.filter(vis),Rv=R.filter(vis);if(!Lv.length&&!Rv.length)return;out['§'+title]={x:X1,y:y};y+=26;
+  let yl=y,yr=y;Lv.forEach(n=>{out[n]={x:X1,y:yl,show:true,compact:lay&&lay[n]?!!lay[n].compact:false};yl+=hOf(n,out[n].compact)+28});
+  Rv.forEach(n=>{out[n]={x:X3,y:yr,show:true,compact:lay&&lay[n]?!!lay[n].compact:false};yr+=hOf(n,out[n].compact)+28});
+  y=Math.max(yl,yr)+40});
+ T.forEach(t=>{if(!out[t[1]])out[t[1]]={...(lay&&lay[t[1]]||{x:X1,y}),show:false}});return out}
+const seedLinks=()=>L0.map(([a,b,e,n])=>({a:k2(a),b:k2(b),e,n}));
+const seed=()=>({formato:'lienzo-etl-sgd',version:2,enlaces:seedLinks(),defaults:Object.fromEntries(Object.entries(D0).map(([k,v])=>[k,{tipo:v[0],valor:v[1],nota:v[2]}])),notas:Object.fromEntries(Object.entries(N0).map(([k,v])=>[k,{decision:v[0],texto:v[1]}])),layout:null,view:null});
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
+if(!S||S.formato!=='lienzo-etl-sgd'||!S.enlaces)S=seed();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+let mode='mover',sideF='all',schF='',q='',fV1=false,fV3=false,showFk=true,showEtl=true,sel=null,pick=null,hot=null;
+const linksOf=k=>S.enlaces.filter(l=>l.a===k||l.b===k);
+function visRows(n){const t=tbl[n],c=S.layout[n]&&S.layout[n].compact;return t.fields.filter(([f,,req])=>{if(!c)return true;const k=n+'|'+f;return linksOf(k).length||S.defaults[k]||req||/PK/.test(f==='id'?'PK':'')})}
+function hOf(n,c){const t=tbl[n];const rows=c?t.fields.filter(([f,,req])=>{const k=n+'|'+f;return linksOf(k).length||S.defaults[k]||req}).length:t.fields.length;return HEAD+rows*ROW+FOOT}
+if(!S.layout)S.layout=alignLayout(null);
+function cls(side,k,req){const ls=linksOf(k);const n=S.notas[k];
+ if(side==='v1'){if(ls.some(l=>l.e!=='propuesta'))return 'hom';if(ls.length)return 'dud';if(n&&(n.decision==='no'||n.decision==='puente'))return 'nm';return 'sin'}
+ if(ls.length)return 'map';if(S.defaults[k])return 'def';return req?'fal':''}
+const v1Open=k=>{if(linksOf(k).length)return false;const n=S.notas[k];return !(n&&(n.decision==='no'||n.decision==='puente'))};
+const v3Open=k=>!linksOf(k).length&&!S.defaults[k];
+function tagOf(f,ty){if(f==='id'||/PK/.test(ty))return 'PK';if(/FK/.test(ty))return 'FK';if(/único/.test(ty))return 'UQ';return ''}
+function rowMatch(n,f){const t=tbl[n],k=n+'|'+f;if(fV1&&!(t.side==='v1'&&v1Open(k)))return false;if(fV3&&!(t.side==='v3'&&v3Open(k)))return false;if(q&&!(n.toLowerCase().includes(q)||f.toLowerCase().includes(q)))return false;return true}
+function renderTables(){let h='';
+ h+=`<div class="col" style="left:${X1}px;top:30px">Origen · SIDCAR</div><div class="col" style="left:${X3}px;top:30px">Destino · SGD V3</div>`;
+ Object.entries(S.layout).forEach(([k,p])=>{if(k[0]==='§')h+=`<div class="glabel" style="left:${p.x}px;top:${p.y}px">${esc(k.slice(1))}</div>`});
+ T.forEach(([,n])=>{const p=S.layout[n];if(!p||!p.show)return;const t=tbl[n];const rows=visRows(n);let any=false;
+  const rh=rows.map(([f,ty,req])=>{const k=n+'|'+f;const m=rowMatch(n,f);if(m)any=true;const def=t.side==='v3'&&!linksOf(k).length&&S.defaults[k]?'DEF':'';
+   return `<div class="r ${cls(t.side,k,req)}${m?'':' dim'}${sel===k||pick===k?' sel':''}${hot&&(hot===k||linksOf(hot).some(l=>l.a===k||l.b===k))?' hot':''}" data-k="${esc(k)}" data-s="${t.side}"><span class="tag">${tagOf(f,ty)}</span><code>${esc(f)}</code><span class="ty">${def?'<span class="dft">DEF</span>':''}${esc(ty)}${req?' *':''}</span></div>`}).join('');
+  h+=`<div class="t${t.prop?' prop':''}${any||(!q&&!fV1&&!fV3)?'':' dim'}" data-t="${esc(n)}" style="left:${p.x}px;top:${p.y}px"><div class="th" data-t="${esc(n)}"><b>${esc(n.split('.').slice(1).join('.'))}</b><small>${t.side==='v1'?'SIDCAR':'V3'} · ${esc(n.split('.')[0])} · ${t.fields.length} campos${t.rows?' · '+esc(t.rows)+' filas':''}${t.prop?' · propuesta':''}</small></div>${rh}<div class="tf"><span>${rows.length} de ${t.fields.length}</span><button data-c="${esc(n)}">${p.compact?'Vista completa':'Vista compacta'}</button></div></div>`});
+ $('#tables').innerHTML=h;drawWires();renderList()}
+function anchor(k,side){const[n,f]=k.split('|');const p=S.layout[n];if(!p||!p.show)return null;const rows=visRows(n);const i=rows.findIndex(r=>r[0]===f);
+ const y=i<0?p.y+HEAD/2:p.y+HEAD+i*ROW+ROW/2;return{x:side==='r'?p.x+W:p.x,y,l:p.x,r:p.x+W}}
+function drawWires(){const css=getComputedStyle(document.documentElement);const col={probado:css.getPropertyValue('--ok'),pendiente:css.getPropertyValue('--pen'),propuesta:css.getPropertyValue('--pro'),fk:css.getPropertyValue('--fk')};
+ let out='',maxX=X3+W+200,maxY=0;Object.values(S.layout).forEach(p=>{if(p.y>maxY)maxY=p.y});
+ const focus=sel||hot;
+ if(showFk)FK.forEach(([a,b])=>{const ta=tbl[a.split('|')[0]];if(!ta)return;const outer=ta.side==='v1'?'l':'r';const A=anchor(a,outer),B=anchor(b,outer);if(!A||!B)return;
+  const xa=outer==='l'?A.l:A.r,xb=outer==='l'?B.l:B.r;const bend=Math.min(90,16+Math.abs(B.y-A.y)*.05)*(outer==='l'?-1:1);
+  const on=focus&&(a===focus||b===focus);out+=`<path d="M${xa},${A.y} C${xa+bend},${A.y} ${xb+bend},${B.y} ${xb},${B.y}" fill="none" stroke="${col.fk}" stroke-width="${on?2.4:1.1}" stroke-opacity="${focus&&!on?.15:.7}"/>`});
+ if(showEtl)S.enlaces.forEach(l=>{const A=anchor(l.a,'r'),B=anchor(l.b,'l');if(!A||!B)return;const dx=Math.max(60,(B.x-A.x)*.45);const on=focus&&(l.a===focus||l.b===focus);
+  out+=`<path d="M${A.x},${A.y} C${A.x+dx},${A.y} ${B.x-dx},${B.y} ${B.x},${B.y}" fill="none" stroke="${col[l.e]}" stroke-width="${on?2.6:1.3}" stroke-opacity="${focus&&!on?.12:.85}" stroke-dasharray="${l.e==='probado'?'0':'5 3'}"/><circle cx="${A.x}" cy="${A.y}" r="2.2" fill="${col[l.e]}" fill-opacity="${focus&&!on?.15:1}"/><circle cx="${B.x}" cy="${B.y}" r="2.2" fill="${col[l.e]}" fill-opacity="${focus&&!on?.15:1}"/>`});
+ const svg=$('#wires');svg.setAttribute('width',maxX+400);svg.setAttribute('height',maxY+1200);svg.innerHTML=out}
+function renderList(){const items=T.filter(([s,n])=>(sideF==='all'||s===sideF)&&(!schF||n.split('.')[0]===schF)&&(!q||n.toLowerCase().includes(q)||tbl[n].fields.some(f=>f[0].toLowerCase().includes(q))));
+ const shown=T.filter(t=>S.layout[t[1]]&&S.layout[t[1]].show).length;
+ $('#cnt').textContent=`${shown} de ${T.length} tablas visibles · ${S.enlaces.length} enlaces ETL`;
+ $('#list').innerHTML=items.map(([s,n])=>`<div class="li" data-n="${esc(n)}"><input type="checkbox" aria-label="Mostrar ${esc(n)}" ${S.layout[n]&&S.layout[n].show?'checked':''} data-n="${esc(n)}"><span><i>${s==='v1'?'SIDCAR':'V3'}</i>${esc(n)}</span><small>${tbl[n].fields.length}</small></div>`).join('')}
+const sch=[...new Set(T.map(t=>t[1].split('.')[0]))];$('#sch').innerHTML='<option value="">Todos los esquemas</option>'+sch.map(s=>`<option>${esc(s)}</option>`).join('');
+// vista
+const vp=$('#vp'),world=$('#world');let V=S.view||null;
+function applyView(){world.style.transform=`translate(${V.x}px,${V.y}px) scale(${V.k})`;vp.style.backgroundSize=`${18*V.k}px ${18*V.k}px`;vp.style.backgroundPosition=`${V.x}px ${V.y}px`;$('#zVal').textContent=Math.round(V.k*100)+' %';S.view=V}
+function home(){const w=vp.clientWidth;const k=Math.max(.35,Math.min(1,w/(X3+W+120)));V={x:Math.max(10,(w-(X3+W+60)*k)/2),y:10,k};applyView()}
+function fit(){let a=1e9,b=1e9,c=-1e9,d=-1e9;T.forEach(([,n])=>{const p=S.layout[n];if(!p||!p.show)return;a=Math.min(a,p.x);b=Math.min(b,p.y);c=Math.max(c,p.x+W);d=Math.max(d,p.y+hOf(n,p.compact))});if(a>c)return;
+ const k=Math.max(.12,Math.min(1.2,vp.clientWidth/(c-a+120),vp.clientHeight/(d-b+120)));V={k,x:(vp.clientWidth-(c-a)*k)/2-a*k,y:(vp.clientHeight-(d-b)*k)/2-b*k};applyView();save()}
+function zoomAt(f,cx,cy){const k=Math.max(.12,Math.min(2.5,V.k*f));V={k,x:cx-(cx-V.x)*k/V.k,y:cy-(cy-V.y)*k/V.k};applyView()}
+$('#zIn').onclick=()=>{zoomAt(1.2,vp.clientWidth/2,vp.clientHeight/2);save()};$('#zOut').onclick=()=>{zoomAt(1/1.2,vp.clientWidth/2,vp.clientHeight/2);save()};
+$('#vHome').onclick=()=>{home();save()};$('#vFit').onclick=fit;
+vp.addEventListener('wheel',e=>{e.preventDefault();const r=vp.getBoundingClientRect();if(e.ctrlKey||e.metaKey||Math.abs(e.deltaY)>=Math.abs(e.deltaX)&&!e.shiftKey&&e.deltaMode===0&&Math.abs(e.deltaY)>40)zoomAt(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top);else{V={...V,x:V.x-e.deltaX,y:V.y-e.deltaY};applyView()}},{passive:false});
+let drag=null;
+vp.addEventListener('pointerdown',e=>{if(e.button!==0)return;const th=e.target.closest('.th');if(th&&mode==='mover'){const n=th.dataset.t;drag={type:'t',n,sx:e.clientX,sy:e.clientY,ox:S.layout[n].x,oy:S.layout[n].y,moved:false};vp.setPointerCapture(e.pointerId);return}
+ if(!e.target.closest('.t')){drag={type:'p',sx:e.clientX,sy:e.clientY,ox:V.x,oy:V.y,moved:false};vp.classList.add('panning');vp.setPointerCapture(e.pointerId)}});
+vp.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(Math.abs(dx)+Math.abs(dy)>3)drag.moved=true;
+ if(drag.type==='p'){V={...V,x:drag.ox+dx,y:drag.oy+dy};applyView()}else if(drag.moved){const p=S.layout[drag.n];p.x=Math.round(drag.ox+dx/V.k);p.y=Math.round(drag.oy+dy/V.k);const el=document.querySelector(`.t[data-t="${CSS.escape(drag.n)}"]`);if(el){el.style.left=p.x+'px';el.style.top=p.y+'px'}drawWires()}});
+const endDrag=()=>{if(!drag)return;if(drag.type==='t'&&!drag.moved)tableInfo(drag.n);vp.classList.remove('panning');if(drag.moved)save();drag=null};
+vp.addEventListener('pointerup',endDrag);vp.addEventListener('pointercancel',endDrag);
+// interacción con campos
+vp.addEventListener('click',e=>{const c=e.target.closest('[data-c]');if(c){const p=S.layout[c.dataset.c];p.compact=!p.compact;save();renderTables();return}
+ const r=e.target.closest('.r');if(!r)return;const k=r.dataset.k,side=r.dataset.s;
+ if(mode==='rel'){if(side==='v1'){pick=k;msg('Origen: '+k.replace('|','.')+'. Ahora toca el campo destino en V3.');renderTables();return}
+  if(!pick){msg('Primero toca el campo de origen en SIDCAR.');return}
+  if(!S.enlaces.some(l=>l.a===pick&&l.b===k)){S.enlaces.push({a:pick,b:k,e:'propuesta',n:''});save();msg('Enlace creado como propuesta: '+pick.replace('|','.')+' → '+k.replace('|','.'))}
+  sel=pick;pick=null;renderTables();detail(sel);return}
+ sel=sel===k?null:k;renderTables();detail(sel)});
+vp.addEventListener('mouseover',e=>{const r=e.target.closest('.r');const k=r?r.dataset.k:null;if(k===hot)return;hot=k;drawWires();document.querySelectorAll('.r.hot').forEach(x=>x.classList.remove('hot'));if(k){[k,...linksOf(k).flatMap(l=>[l.a,l.b])].forEach(x=>{const el=document.querySelector(`.r[data-k="${CSS.escape(x)}"]`);if(el)el.classList.add('hot')})}});
+function msg(t){$('#status').textContent=t}
+function tableInfo(n){const t=tbl[n];const ls=S.enlaces.filter(l=>l.a.startsWith(n+'|')||l.b.startsWith(n+'|'));const det=$('#det');
+ det.innerHTML=`<button class="x" id="dx" aria-label="Cerrar">×</button><h3>${esc(n)}</h3><div class="meta">${t.side==='v1'?'SIDCAR':'V3'} · ${t.fields.length} campos${t.rows?' · '+esc(t.rows)+' filas':''} · ${ls.length} enlaces ETL</div>${t.note?`<p>${esc(t.note)}</p>`:''}<button class="b" id="hideT">Ocultar del lienzo</button>`;det.hidden=false;
+ $('#dx').onclick=()=>{det.hidden=true};$('#hideT').onclick=()=>{S.layout[n].show=false;save();det.hidden=true;renderTables()}}
+function detail(k){const det=$('#det');if(!k){det.hidden=true;return}
+ const[tn,f]=k.split('|');const t=tbl[tn];const fd=t.fields.find(x=>x[0]===f)||[];const ls=linksOf(k);
+ let h=`<button class="x" id="dx" aria-label="Cerrar">×</button><h3>${esc(f)}</h3><div class="meta">${esc(tn)} · ${esc(fd[1]||'')}${fd[2]?' · obligatorio':''}</div>`;
+ h+=ls.length?ls.map(l=>{const idx=S.enlaces.indexOf(l);const other=(t.side==='v1'?l.b:l.a).replace('|','.');
+  return `<div class="lk"><code>${t.side==='v1'?'→':'←'} ${esc(other)}</code><label for="e${idx}">Estado ETL</label><select id="e${idx}" data-i="${idx}" class="le">${['probado','pendiente','propuesta'].map(e=>`<option${e===l.e?' selected':''}>${e}</option>`).join('')}</select><label for="n${idx}">Regla de transformación</label><textarea id="n${idx}" data-i="${idx}" class="ln">${esc(l.n)}</textarea><button class="b del" data-i="${idx}" style="margin-top:8px">Quitar enlace</button></div>`}).join(''):'<p class="meta">Sin enlaces ETL. Usa Relacionar para crear uno.</p>';
+ if(t.side==='v3'){const d=S.defaults[k]||{tipo:'',valor:'',nota:''};
+  h+=`<div class="lk"><b>Default</b><label for="dt">Tipo</label><select id="dt"><option value="">Sin default</option>${['fijo','derivado','autogenerado'].map(o=>`<option${o===d.tipo?' selected':''}>${o}</option>`).join('')}</select><label for="dv">Valor o regla</label><input id="dv" value="${esc(d.valor)}"><label for="dn">Nota</label><textarea id="dn">${esc(d.nota)}</textarea></div>`}
+ else{const n=S.notas[k]||{decision:'',texto:''};
+  h+=`<div class="lk"><b>Si no tiene destino</b><label for="nd">Decisión</label><select id="nd">${[['','Sin decisión'],['pendiente','Pendiente de decidir'],['puente','Guardar en tabla puente'],['no','No migrar']].map(([v,l])=>`<option value="${v}"${v===n.decision?' selected':''}>${l}</option>`).join('')}</select><label for="nt">Nota</label><textarea id="nt">${esc(n.texto)}</textarea></div>`}
+ det.innerHTML=h;det.hidden=false;
+ $('#dx').onclick=()=>{sel=null;det.hidden=true;renderTables()};
+ det.querySelectorAll('.le').forEach(s=>s.onchange=()=>{S.enlaces[+s.dataset.i].e=s.value;save();renderTables()});
+ det.querySelectorAll('.ln').forEach(s=>s.oninput=()=>{S.enlaces[+s.dataset.i].n=s.value;save()});
+ det.querySelectorAll('.del').forEach(b=>b.onclick=()=>{S.enlaces.splice(+b.dataset.i,1);save();renderTables();detail(k)});
+ if(t.side==='v3'){const up=re=>{const tipo=$('#dt').value;if(tipo)S.defaults[k]={tipo,valor:$('#dv').value,nota:$('#dn').value};else delete S.defaults[k];save();if(re)renderTables()};$('#dv').oninput=()=>up(false);$('#dn').oninput=()=>up(false);$('#dt').onchange=()=>up(true)}
+ else{const up=re=>{const decision=$('#nd').value,texto=$('#nt').value;if(decision||texto)S.notas[k]={decision,texto};else delete S.notas[k];save();if(re)renderTables()};$('#nt').oninput=()=>up(false);$('#nd').onchange=()=>up(true)}}
+// barra lateral
+$('#list').addEventListener('click',e=>{const cb=e.target.closest('input[type=checkbox]');const li=e.target.closest('.li');if(!li)return;const n=li.dataset.n;
+ if(cb){S.layout[n]=S.layout[n]||{x:X1,y:60};S.layout[n].show=cb.checked;save();renderTables();return}
+ if(!S.layout[n].show){S.layout[n].show=true;save();renderTables()}const p=S.layout[n];V={k:Math.max(V.k,.8),x:0,y:0};V.x=vp.clientWidth/2-(p.x+W/2)*V.k;V.y=60-p.y*V.k;applyView();save();if(innerWidth<=900)$('#side').dataset.open='false'});
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{sideF=b.dataset.s;document.querySelectorAll('[data-s]').forEach(x=>x.setAttribute('aria-pressed',x===b));renderList()});
+$('#sch').onchange=e=>{schF=e.target.value;renderList()};
+$('#q').oninput=e=>{q=e.target.value.trim().toLowerCase();renderTables()};
+$('#fV1').onchange=e=>{fV1=e.target.checked;renderTables()};$('#fV3').onchange=e=>{fV3=e.target.checked;renderTables()};
+$('#lFk').onchange=e=>{showFk=e.target.checked;drawWires()};$('#lEtl').onchange=e=>{showEtl=e.target.checked;drawWires()};
+$('#bEtl').onclick=()=>{const used=new Set(S.enlaces.flatMap(l=>[l.a.split('|')[0],l.b.split('|')[0]]));T.forEach(([,n])=>{S.layout[n].show=used.has(n)});S.layout=alignLayout(S.layout);save();renderTables();home()};
+$('#bAll').onclick=()=>{T.forEach(([,n])=>{S.layout[n].show=true});S.layout=alignLayout(S.layout);save();renderTables()};
+$('#bInit').onclick=()=>{S.layout=alignLayout(null);save();renderTables();home();save()};
+$('#bAlign').onclick=()=>{S.layout=alignLayout(S.layout);save();renderTables();msg('Tablas alineadas por pares de origen y destino.')};
+$('#tglSide').onclick=()=>{const s=$('#side');s.dataset.open=s.dataset.open==='true'?'false':'true'};
+const setMode=m=>{mode=m;pick=null;$('#mMov').setAttribute('aria-pressed',m==='mover');$('#mRel').setAttribute('aria-pressed',m==='rel');document.body.classList.toggle('mover',m==='mover');msg(m==='rel'?'Relacionar: toca un campo de SIDCAR y luego su destino en V3.':'Arrastra el fondo para mover la vista y la cabecera de una tabla para moverla. Toca un campo para ver o editar su enlace.');renderTables()};
+$('#mMov').onclick=()=>setMode('mover');$('#mRel').onclick=()=>setMode('rel');
+// JSON
+$('#bExp').onclick=()=>{const m=$('#modal');m.innerHTML=`<div class="box"><b>Guardar JSON del lienzo</b><span style="font-size:13px;color:var(--mute)">Copia el texto y guárdalo como lienzo_sgd_sidcar_v3.json en la carpeta del proyecto. Se vuelve a cargar con Abrir JSON.</span><textarea id="jt" readonly></textarea><div class="tools"><button class="b" id="jc">Copiar</button><button class="b" id="jx">Cerrar</button></div></div>`;$('#jt').value=JSON.stringify(S,null,2);m.hidden=false;
+ $('#jc').onclick=async()=>{try{await navigator.clipboard.writeText($('#jt').value);msg('JSON copiado al portapapeles.')}catch(e){$('#jt').select();msg('Selecciona el texto y cópialo con Ctrl+C.')}};$('#jx').onclick=()=>{m.hidden=true}};
+$('#fImp').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.formato!=='lienzo-etl-sgd'||!Array.isArray(d.enlaces))throw 0;d.defaults=d.defaults||{};d.notas=d.notas||{};S=d;if(!S.layout)S.layout=alignLayout(null);T.forEach(([,n])=>{if(!S.layout[n])S.layout[n]={x:X1,y:60,show:false}});save();sel=null;detail(null);renderTables();fit();msg('Lienzo cargado desde '+f.name)}catch(x){msg('El archivo no es un lienzo SGD válido.')}};r.readAsText(f);e.target.value=''};
+document.body.classList.add('mover');
+renderTables();
+requestAnimationFrame(()=>{if(V)applyView();else home();document.fonts&&document.fonts.ready.then(drawWires)});
+}
+</script>
+</body>
+</html>
